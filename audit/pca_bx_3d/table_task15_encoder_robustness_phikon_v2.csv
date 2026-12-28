@@ -1,0 +1,12 @@
+Encoder,Method,OOF_AUROC,AUROC_95CI,OOF_AUPRC,OOF_Acc,OOF_F1,Mean_J_pt
+Phikon-v1 (ViT-B/16),2D-Only,0.7548,"[0.612, 0.883]",0.7777,0.66,0.6667,66.5
+Phikon-v1 (ViT-B/16),3D-Only,0.7228,"[0.576, 0.859]",0.7347,0.66,0.6909,532.4
+Phikon-v1 (ViT-B/16),Concat (2D+3D),0.7612,"[0.623, 0.887]",0.7776,0.7,0.717,532.4
+Phikon-v2 (DINOv2 ViT-L/14),2D-Only,0.5913,"[0.429, 0.744]",0.6671,0.52,0.52,225.9
+Phikon-v2 (DINOv2 ViT-L/14),3D-Only,0.6218,"[0.464, 0.772]",0.6291,0.6,0.6154,1806.9
+Phikon-v2 (DINOv2 ViT-L/14),Concat (2D+3D),0.6106,"[0.450, 0.760]",0.6581,0.54,0.566,1806.9
+Phikon-v2 (DINOv2 ViT-L/14),VolDelta,0.6394,"[0.469, 0.797]",0.7033,0.58,0.5882,1806.9
+ConvNeXt-Tiny,VolDelta,0.6603,"[0.489, 0.808]",0.6929,0.62,0.6415,330.3
+Phikon-v1 + ConvNeXt [60/40],Concat + VolDelta,0.7676,"[0.624, 0.893]",0.7963,0.72,0.7586,862.7
+Phikon-v2 + ConvNeXt [60/40],Concat + VolDelta,0.6891,"[0.531, 0.828]",0.6986,0.62,0.6415,2137.3
+Phikon-v1 + Phikon-v2 [50/50],Concat + Concat,0.7212,"[0.579, 0.856]",0.7577,0.6,0.6154,2339.3

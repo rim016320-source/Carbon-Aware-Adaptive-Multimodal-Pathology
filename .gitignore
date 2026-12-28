@@ -1,0 +1,17 @@
+# Large datasets, raw patches, and model checkpoints (never push to GitHub)
+*.tar
+*.tar.gz
+*.zip
+*.pt
+*.pth
+*.npy
+*.svs
+*.xml
+*.xlsx
+__pycache__/
+.ipynb_checkpoints/
+*.aux
+*.bbl
+*.blg
+*.log
+*.out

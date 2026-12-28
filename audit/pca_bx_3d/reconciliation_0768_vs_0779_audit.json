@@ -1,0 +1,10 @@
+{
+  "canonical_order_tier3_60_40_oof_auroc": 0.767628,
+  "canonical_order_esc100_oof_auroc": 0.767628,
+  "max_abs_diff_tier3_vs_esc100": 4.440892098500626e-16,
+  "unpadded_lex_order_tier3_60_40_oof_auroc": 0.778846,
+  "explanation": "Previous 0.779 vs 0.768 discrepancy arose strictly from patient sort order prior to StratifiedKFold ('1','10'..'9' in Master notebook vs 'c001'..'c050' in Carbon-Aware notebook). Unified canonical manifest resolves this identically.",
+  "canonical_predictions_sha256": "700e25c688a966773e061a81cca8d14b3b24c27ab31c098a9d243c4093ffab7b",
+  "outer_split_manifest_sha256": "682a97c04b4ad13b2adfc60ef213aa521b0e7bf3a23a0d7dc120a98cdf43edc6",
+  "inner_split_manifest_sha256": "4f3b87ae7117574e6cdb9f14ae7875710f63d58803a0029f4b92b42ab9b940af"
+}

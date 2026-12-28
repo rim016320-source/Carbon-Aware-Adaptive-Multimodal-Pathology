@@ -1,0 +1,14 @@
+\begin{table}
+\caption{Split Integrity and Leakage Audit Across All 25 Outer and 100 Inner Folds.}
+\label{tab:leakage_audit}
+\begin{tabular}{lrrrl}
+\toprule
+Check & Total_Units & Min_Train_N & Max_Overlap & Status \\
+\midrule
+Outer CV Folds (5 seeds x 5 folds) & 25 & 40 & 0 & PASS (0 leakage) \\
+Inner CV Folds (25 outer x 4 inner) & 100 & 30 & 0 & PASS (0 leakage) \\
+StandardScaler & Z-Calibration Fit Scope & 25 & 40 & 0 & PASS (Train-only) \\
+Tier-1 Threshold & Platt/Isotonic Calibration & 25 & 40 & 0 & PASS (Inner-CV OOF only) \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -1,0 +1,4 @@
+Tier,J_per_cube,Mean_J_per_patient
+Tier 1: Phikon 2D-Only (1 slice/cube),0.15154916281650563,66.54523739272763
+Tier 2: Phikon 2D+3D (8 slices/cube),1.212393302532045,532.361899141821
+Tier 3: Phikon+ConvNeXt Ensemble (16 slices/cube),1.9486981171544024,855.6733432424982

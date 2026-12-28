@@ -1,0 +1,25 @@
+\begin{table*}[t]
+\centering
+\caption{2D+3D Feature Fusion and Volumetric Residual (VolDelta) Ablation on Canonical 5x5 Stratified CV (N=50, Default L2 Ridge alpha=1.0).}
+\label{tab:voldelta_ablation}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llrlrlrrr}
+\toprule
+Backbone & Variant & Dim & CV_25Fold_AUROC & OOF_AUROC & AUROC_95CI & OOF_AUPRC & OOF_Acc & OOF_F1 \\
+\midrule
+ConvNeXt-Tiny (ImageNet) & 2D-Only & 768 & 0.600 ± 0.175 & 0.636 & [0.476, 0.785] & 0.652 & 0.540 & 0.566 \\
+ConvNeXt-Tiny (ImageNet) & 3D-Only & 768 & 0.546 ± 0.205 & 0.583 & [0.413, 0.740] & 0.611 & 0.560 & 0.593 \\
+ConvNeXt-Tiny (ImageNet) & Concat (2D+3D) & 1536 & 0.620 ± 0.207 & 0.638 & [0.476, 0.785] & 0.646 & 0.560 & 0.593 \\
+ConvNeXt-Tiny (ImageNet) & Diff-Only (3D-2D) & 768 & 0.519 ± 0.188 & 0.538 & [0.361, 0.700] & 0.590 & 0.460 & 0.509 \\
+ConvNeXt-Tiny (ImageNet) & Concat+Diff (VolDelta) & 2304 & 0.645 ± 0.130 & 0.660 & [0.489, 0.808] & 0.693 & 0.620 & 0.641 \\
+ConvNeXt-Tiny (ImageNet) & Concat+|Diff| (Abs-Diff) & 2304 & 0.632 ± 0.131 & 0.631 & [0.458, 0.782] & 0.669 & 0.600 & 0.615 \\
+Phikon (ViT-B/16) & 2D-Only & 768 & 0.745 ± 0.147 & 0.755 & [0.612, 0.883] & 0.778 & 0.660 & 0.667 \\
+Phikon (ViT-B/16) & 3D-Only & 768 & 0.724 ± 0.148 & 0.723 & [0.576, 0.859] & 0.735 & 0.660 & 0.691 \\
+Phikon (ViT-B/16) & Concat (2D+3D) & 1536 & 0.755 ± 0.149 & 0.761 & [0.623, 0.887] & 0.778 & 0.700 & 0.717 \\
+Phikon (ViT-B/16) & Diff-Only (3D-2D) & 768 & 0.521 ± 0.151 & 0.551 & [0.386, 0.718] & 0.551 & 0.560 & 0.607 \\
+Phikon (ViT-B/16) & Concat+Diff (VolDelta) & 2304 & 0.559 ± 0.168 & 0.567 & [0.402, 0.736] & 0.579 & 0.560 & 0.593 \\
+Phikon (ViT-B/16) & Concat+|Diff| (Abs-Diff) & 2304 & 0.539 ± 0.154 & 0.556 & [0.389, 0.724] & 0.573 & 0.540 & 0.582 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}

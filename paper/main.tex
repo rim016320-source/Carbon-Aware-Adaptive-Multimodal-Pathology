@@ -1,0 +1,324 @@
+\documentclass[journal]{IEEEtran}
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs,multirow}
+\usepackage{url}
+\usepackage{microtype}
+\usepackage{balance}
+\usepackage{placeins}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+\newcommand{\pca}{\texttt{PCa\_Bx\_3D}}
+\renewcommand{\topfraction}{0.95}
+\renewcommand{\dbltopfraction}{0.95}
+\renewcommand{\floatpagefraction}{0.8}
+\renewcommand{\dblfloatpagefraction}{0.8}
+\renewcommand{\textfraction}{0.05}
+\setcounter{dbltopnumber}{3}
+\emergencystretch=1.5em
+
+\begin{document}
+\title{Carbon-Aware Adaptive Multimodal Fusion for Prostate Cancer Biochemical Recurrence Prediction: Audited 2D--3D Triage, Clinical Incremental Value, and Hardware-Verified Sustainability}
+% \author{Author names and affiliations}
+\maketitle
+
+\begin{abstract}
+Three-dimensional open-top light-sheet (OTLS) pathology and 2D whole-slide imaging (WSI) can help predict biochemical recurrence (BCR) of prostate cancer, but running multimodal deep learning on every patient costs energy and carbon. Small 3D cohorts are also prone to leakage and evaluation errors. We propose a carbon-aware adaptive framework that resolves confident cases with a low-energy first tier and escalates only borderline cases to multimodal fusion, using a threshold that responds to grid carbon intensity. We evaluate it with repeated cross-validation on \pca{} (50 patients) and TCGA-PRAD (495 patients). On \pca{}, escalating 40.4\% of patients matched always-on 3D fusion (AUROC 0.768 for both; $\Delta$ 95\% CI $-0.054$ to $+0.062$) while cutting mean GPU energy by 51.7\%. Simulated grid-responsive routing lowered emissions by 40.9\% in Germany, 56.9\% in Bangladesh, and 60.7\% in India. On TCGA-PRAD, gated fusion of clinical variables and WSI reached AUROC 0.765. Adaptive routing at 49.1--59.6\% escalation reached 0.772--0.773 and saved 40.4--50.9\% of GPU energy. A larger foundation model, Phikon-v2, used 3.39 times more energy per slice than Phikon-v1 and performed worse on the 3D cohort (AUROC 0.611 versus 0.761). Retraining 3D SimCLR without access to test patients lowered AUROC by 0.252, revealing optimism in the transductive protocol. These results support frozen encoders with adaptive triage as an efficient approach that warrants validation in larger cohorts.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Adaptive multimodal fusion, biochemical recurrence, carbon-aware AI, clinical triage safety, digital pathology, prostate cancer, reproducibility, 3D pathology.
+\end{IEEEkeywords}
+
+\section{Introduction}
+\IEEEPARstart{P}{rostate} cancer is one of the most common malignancies worldwide. After treatment, biochemical recurrence (BCR) is an important milestone that informs adjuvant therapy and the intensity of follow-up~\cite{sung}. Conventional grading relies on thin 2D formalin-fixed paraffin-embedded (FFPE) sections, which sample less than 1\% of a core needle biopsy and can miss aggressive Gleason patterns~\cite{xie}. Open-top light-sheet (OTLS) microscopy can now image intact biopsies in three dimensions without destroying them~\cite{glaser}, and weakly supervised deep learning on these volumes has improved prognostic performance over single 2D slices~\cite{xie,song}.
+
+Two obstacles stand between these methods and routine use. The first is cost. A 3D tissue cube requires 8 to 16 times more optical slices than 2D screening, and large pathology foundation models such as Phikon-v2 (303.4M parameters)~\cite{phikon2} use more than three times as much energy per slice as compact ViT-B encoders~\cite{phikon1}. Where grids depend heavily on fossil fuels, as in Bangladesh and India (579--678~gCO$_2$eq/kWh, compared with 328 in Germany), running full multimodal inference on every patient multiplies emissions~\cite{schwartz,patterson,henderson}. The second is fragility. Benchmarks with about 50 patients are sensitive to patient sort order in cross-validation, self-supervised pre-training that sees test patients, uncalibrated routing margins, and energy estimates that ignore differences in biopsy volume.
+
+Our approach starts from a simple idea: easy cases do not need expensive multimodal computation. As in early-exit neural networks~\cite{branchy}, every patient first passes through a low-energy Tier-1 screen (single-slice 2D features on \pca{}, or clinical variables on TCGA-PRAD). Only patients whose Tier-1 decision margin falls below a threshold are escalated to multimodal fusion. The threshold is calibrated by inner cross-validation and adjusted for grid carbon intensity.
+
+This paper makes four contributions:
+\begin{enumerate}
+\item \emph{A leak-free evaluation protocol.} We use SHA-256-verified 5$\times$5 repeated stratified cross-validation with no patient overlap, explain an earlier sort-order discrepancy, document hyperparameter provenance, and quantify the optimism of transductive 3D SimCLR.
+\item \emph{A volumetric residual and a clinical benchmark.} We test a signed 3D-minus-2D residual (VolDelta) across several backbones and compare seven clinical covariates with WSI and gated fusion~\cite{gmu} on TCGA-PRAD.
+\item \emph{An audit of carbon-aware routing.} We examine calibration~\cite{guo}, five routing policies, clinical safety, patient-specific energy, and 24-hour carbon simulations for three grids.
+\item \emph{Sensitivity and explainability analyses.} We compare Phikon-v1 with Phikon-v2 and check cube-level risk scores against pathologist regions of interest (ROIs).
+\end{enumerate}
+
+\section{Related Work}
+\textbf{Computational pathology.} Weakly supervised multiple instance learning, particularly gated attention pooling~\cite{ilse}, underpins much slide-level prognosis and pathomic fusion~\cite{pathomic}. In 3D pathology, Xie \emph{et al.}~\cite{xie} showed that OTLS gland features improve prostate cancer risk stratification, and Song \emph{et al.}~\cite{song} extended weakly supervised learning to volumetric biopsies. Foundation models such as Phikon-v1~\cite{phikon1} and Phikon-v2~\cite{phikon2} provide transferable embeddings. With only about 50 patients, however, high-capacity aggregators overfit more readily than well-regularized linear probes.
+
+\textbf{Green AI and adaptive inference.} Schwartz \emph{et al.}~\cite{schwartz} argued for reporting efficiency alongside accuracy. Patterson \emph{et al.}~\cite{patterson} and Henderson \emph{et al.}~\cite{henderson} described how to convert energy use into carbon estimates using power usage effectiveness (PUE) and grid carbon intensity. Early-exit architectures~\cite{branchy} stop once a prediction is confident. Escalation across modalities that responds to grid carbon intensity, with a safety audit of early exits, remains largely unexplored in computational pathology.
+
+\section{Materials and Methods}
+\subsection{Datasets and Cohort Alignment}
+\textbf{Cohort 1: paired 2D and 3D biopsies.} The public TCIA \pca{} cohort~\cite{xie} includes 50 patients (26 BCR+, 24 BCR$-$) and 21,955 paired tissue cubes from cancer-positive cores. Cube counts vary widely between patients (median 533, IQR 304--533, range 4--534, mean 439.1). The public metadata lack PSA, Gleason score, and stage, so we assess the value of clinical covariates on the second cohort.
+
+\textbf{Cohort 2: clinical data and 2D WSI.} We parsed 500 clinical BCR XML records from TCGA-PRAD~\cite{tcga} and aligned them with 512-D ResNet-34 SimCLR patch embeddings (median 200 patches per patient). The result is 495 patients with complete follow-up times, including 117 BCR events (23.6\%) and 378 censored cases. The seven covariates, with the percentage of non-missing values, are age (100\%), Gleason score (100\%), ISUP grade group (100\%), $\log(1+\mathrm{PSA})$ (89.3\%), pathologic T stage (99.4\%), pathologic N stage (85.3\%), and surgical margin status (93.9\%).
+
+\subsection{Feature Representation and VolDelta}
+For \pca{}, we sample $Z=8$ evenly spaced axial slices from each 3D cube; the center slice serves as the paired 2D view. Slices are embedded with frozen Phikon-v1 (ViT-B/16, 768-D), ImageNet-pretrained ConvNeXt-Tiny (768-D)~\cite{convnext}, or Phikon-v2 (ViT-L/14, 1024-D). Depth is aggregated by parameter-free mean-max pooling:
+\begin{equation}
+\begin{split}
+\mathbf{f}_{3\mathrm{D}} = \mathrm{L2}\Big(&\mathrm{L2}\Big(\tfrac{1}{Z}\textstyle\sum_{z=1}^{Z}\mathbf{e}_z\Big)\\
+&+0.5\,\mathrm{L2}\big(\max_{z}\mathbf{e}_z\big)\Big).
+\end{split}
+\end{equation}
+Patient-level features are the mean over cubes. To separate inter-slice heterogeneity from planar appearance, we define the signed volumetric residual representation
+\begin{equation}
+\mathbf{x}_{\mathrm{VolDelta}} = [\mathbf{f}_{2\mathrm{D}} \,\|\, \mathbf{f}_{3\mathrm{D}} \,\|\, (\mathbf{f}_{3\mathrm{D}}-\mathbf{f}_{2\mathrm{D}})].
+\end{equation}
+Linear models are ridge classifiers ($\alpha=1.0$, balanced class weights). Standardization and score calibration, $z=(r-\mu_{\mathrm{tr}})/(\sigma_{\mathrm{tr}}+10^{-6})$, are fitted on training folds only. Tier-1 uses Phikon-v1 2D features ($z_{\mathrm{T1}}$), Tier-2 concatenates Phikon-v1 2D and 3D features ($z_{\mathrm{T2}}$), and Tier-3 is a pre-specified cross-backbone ensemble:
+\begin{equation}
+z_{\mathrm{T3}} = 0.60\,z_{\mathrm{Phk\text{-}Cat}} + 0.40\,z_{\mathrm{Cnx\text{-}VolDelta}}.
+\end{equation}
+
+On TCGA-PRAD, Tier-1 is an L2-regularized logistic regression ($C=1.0$, balanced) on the clinical covariates, with median imputation and standardization fitted on training folds. For escalation, we compare variance-balanced concatenation, late fusion (50/50 and 65/35), and a compact gated multimodal unit (GMU)~\cite{gmu}:
+\begin{align}
+\mathbf{h}_c &= \tanh(\mathrm{LN}(\mathbf{W}_c\mathbf{x}_c)), \quad \mathbf{h}_w=\tanh(\mathrm{LN}(\mathbf{W}_w\mathbf{x}_w)),\\
+\mathbf{g} &= \sigma(\mathbf{W}_g[\mathbf{x}_c\,\|\,\mathbf{x}_w]),\\
+\mathbf{h}_{\mathrm{fused}} &= \mathbf{g}\odot\mathbf{h}_c+(1-\mathbf{g})\odot\mathbf{h}_w.
+\end{align}
+
+\subsection{Carbon-Aware Routing}
+A patient is escalated when $|z_{\mathrm{T1}}|<\tau$. The base threshold $\tau_{\mathrm{base}}$ is a quantile of the out-of-fold margins from inner 4-fold cross-validation within each outer training fold, so test patients never influence it. The threshold then adapts to grid carbon intensity $\mathrm{CI}_t$ (gCO$_2$eq/kWh):
+\begin{equation}
+\tau(\mathrm{CI}_t)=\tau_{\mathrm{base}}\left(\frac{\mathrm{CI}_{\mathrm{ref}}}{\mathrm{CI}_t}\right)^{\lambda},
+\end{equation}
+with $\mathrm{CI}_{\mathrm{ref}}=320$ and $\lambda=0.65$. When the grid is cleaner than the reference, more borderline cases are escalated; when it is dirtier, fewer are.
+
+At matched budgets, we compare five policies: raw margin $|z_{\mathrm{T1}}|$; entropy of Platt-calibrated probabilities~\cite{guo}; probability margin $|p_{\mathrm{Platt}}-0.5|$; a fixed-budget queue; and random routing, in which each patient receives one routing draw that is held fixed across repeats to avoid artificial ensembling.
+
+\subsection{Energy, Carbon, and Statistical Analysis}
+We sampled GPU power at 50~Hz on an NVIDIA T4 (FP16) with \texttt{pynvml} during steady-state batched inference and computed energy per slice as $E_{\mathrm{slice}}=(\bar{P}\,\Delta t)/N_{\mathrm{slices}}$. Energy for patient $i$ uses that patient's own cube or patch count $N_i$:
+\begin{equation}
+E_i=N_i\left(E_{\mathrm{T1}}+\mathbb{I}[\mathrm{escalated}_i]\,\Delta E_{\mathrm{T3}}\right).
+\end{equation}
+Operational carbon per 1,000 patients is $C_t=(\bar{E}/3.6\times10^{6})\cdot\mathrm{PUE}\cdot\mathrm{CI}_t\cdot1000$, with $\mathrm{PUE}=1.58$~\cite{uptime}. We apply 24-hour grid traces for Germany (165--440, mean 327.7~gCO$_2$eq/kWh), Bangladesh (525--645, mean 579.0), and India (560--755, mean 677.7).
+
+All primary experiments use one canonical 5$\times$5 repeated stratified split (seeds 42, 100, 2026, 777, and 999; 25 outer and 100 inner folds). We estimate uncertainty with a patient-level cluster bootstrap (2,000 resamples) that preserves dependence across repeats and folds, and report paired differences on identical resampled patients.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.80\textwidth]{figures/fig_task6_paired_bootstrap_forest.pdf}
+\caption{Paired patient-level bootstrap differences in AUROC and AUPRC on \pca{} (2,000 resamples).}
+\label{fig:forest}
+\end{figure*}
+
+\section{Results}
+\subsection{Reconciliation and Leakage Audit}
+An earlier benchmark reported an AUROC of 0.779, whereas the initial routing pipeline gave 0.768. We traced the gap entirely to patient IDs being sorted differently before stratified splitting (`1', `10', \dots, `9' instead of zero-padded `c001' to `c050'). With a single canonical split, always-on Tier-3 and 100\% escalation give identical results (0.767628; maximum difference $4.44\times10^{-16}$). The predictions, outer manifest, and inner manifest have SHA-256 prefixes \texttt{700e25c6}, \texttt{682a97c0}, and \texttt{4f3b87ae}. All outer and inner folds pass zero-overlap checks. Table~\ref{tab:prov} lists where each hyperparameter came from; none was tuned on outer test data.
+
+\begin{table}[!t]
+\centering
+\caption{Hyperparameter and Preprocessing Provenance}
+\label{tab:prov}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lll}
+\toprule
+\textbf{Parameter} & \textbf{Frozen value} & \textbf{Selection scope}\\
+\midrule
+Ridge $\alpha$ & 1.0 (\pca{}), 10.0 (TCGA) & Pre-specified\\
+Class weights & Balanced & Pre-specified\\
+Depth pooling & L2(mean) + 0.5\,L2(max) & Pre-specified\\
+Tier-3 weights & 0.60 Phikon, 0.40 ConvNeXt & Pre-specified\\
+Threshold $\tau$ & Inner-CV quantile $q\in[0,1]$ & Training folds only\\
+Platt, isotonic & LogReg ($C=1$), IsoReg & Training folds only\\
+Carbon policy & $\lambda=0.65$, $\mathrm{CI}_{\mathrm{ref}}=320$, PUE 1.58 & Pre-specified\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.70\textwidth]{figures/fig_task8_tier1_reliability.pdf}\\[4pt]
+\includegraphics[width=0.70\textwidth]{figures/fig_task9_budget_matched_routing_baselines.pdf}
+\caption{Top: Tier-1 reliability diagram and Platt-calibrated risk distribution. Bottom: routing policies compared at matched budgets on \pca{}.}
+\label{fig:cal}
+\end{figure*}
+
+\subsection{VolDelta Ablation and Uncertainty}
+Table~\ref{tab:abl} shows the ablation. For ConvNeXt-Tiny, the signed residual had the highest AUROC (0.660), AUPRC, accuracy, and F1, ahead of plain concatenation (0.638) and the absolute-difference variant (0.631). This suggests that the direction of the 3D--2D contrast is informative for this backbone. For Phikon-v1, plain concatenation worked best (0.761). The cross-backbone ensemble gave the highest discrimination overall (0.768).
+
+\begin{table*}[!t]
+\centering
+\caption{Ablation and Tier-3 Fusion on \pca{} ($N=50$, 5$\times$5 CV, Ridge $\alpha=1.0$)}
+\label{tab:abl}
+\begin{tabular}{llcccccc}
+\toprule
+\textbf{Backbone} & \textbf{Features} & \textbf{Dim.} & \textbf{AUROC} & \textbf{95\% CI} & \textbf{AUPRC} & \textbf{Acc.} & \textbf{F1}\\
+\midrule
+\multirow{6}{*}{ConvNeXt-Tiny} & 2D only & 768 & 0.636 & [0.476, 0.785] & 0.652 & 0.540 & 0.566\\
+& 3D only & 768 & 0.583 & [0.413, 0.740] & 0.611 & 0.560 & 0.593\\
+& Concat & 1536 & 0.638 & [0.476, 0.785] & 0.646 & 0.560 & 0.593\\
+& Difference only & 768 & 0.539 & [0.361, 0.700] & 0.590 & 0.460 & 0.509\\
+& Concat + difference (VolDelta) & 2304 & \textbf{0.660} & [0.489, 0.808] & \textbf{0.693} & \textbf{0.620} & \textbf{0.642}\\
+& Concat + $|$difference$|$ & 2304 & 0.631 & [0.458, 0.782] & 0.669 & 0.600 & 0.615\\
+\midrule
+\multirow{4}{*}{Phikon-v1} & 2D only (Tier-1) & 768 & 0.755 & [0.612, 0.883] & 0.778 & 0.660 & 0.667\\
+& 3D only & 768 & 0.723 & [0.576, 0.859] & 0.735 & 0.660 & 0.691\\
+& Concat (Tier-2) & 1536 & \textbf{0.761} & [0.623, 0.887] & \textbf{0.778} & \textbf{0.700} & \textbf{0.717}\\
+& Concat + difference (VolDelta) & 2304 & 0.567 & [0.402, 0.736] & 0.579 & 0.560 & 0.593\\
+\midrule
+Tier-3 ensemble & Phikon concat + ConvNeXt VolDelta & --- & \textbf{0.768} & [0.624, 0.893] & \textbf{0.796} & \textbf{0.720} & \textbf{0.759}\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+The paired bootstrap (Fig.~\ref{fig:forest}) puts these gains in context. Adaptive routing at 40\% was statistically indistinguishable from always-on 3D fusion ($\Delta$AUROC 0.000, 95\% CI $-0.054$ to $+0.062$, $p=0.996$), as was routing at 20\% ($-0.002$, $-0.064$ to $+0.071$, $p=1.000$). Other gains, such as VolDelta over concatenation ($+0.022$, $-0.129$ to $+0.177$, $p=0.788$) and Tier-3 over Tier-1 ($+0.013$, $-0.070$ to $+0.088$, $p=0.776$), have wide intervals that include zero. We therefore treat them as trends, not as evidence of superiority.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.70\textwidth]{figures/fig_task11_patient_energy_distribution.pdf}\\[4pt]
+\includegraphics[width=0.70\textwidth]{figures/fig_task10_time_resolved_hourly_carbon.pdf}
+\caption{Top: patient-specific GPU energy. Bottom: hourly carbon footprint and escalation rate for Germany, Bangladesh, and India.}
+\label{fig:energy}
+\end{figure*}
+
+\subsection{Calibration, Routing Safety, and Baselines}
+For Tier-1, the raw sigmoid output had a Brier score of 0.2031, log-loss of 0.6047, and 5-bin expected calibration error (ECE) of 0.1072. Platt scaling reduced 5-bin ECE to 0.0615, although the Brier score rose to 0.2225. Isotonic calibration lowered log-loss to 0.5998 and 10-bin ECE from 0.1349 to 0.1070 (AUROC 0.750). Between 10\% and 58\% escalation, the raw margin outperformed the other policies (Fig.~\ref{fig:cal}). Platt scaling compressed probabilities into the range 0.30--0.75, which added ranking variance to the entropy gate.
+
+Table~\ref{tab:safety} reports safety across budgets. With no escalation, sensitivity was 65.4\%, with 9.6 expected false exits among BCR+ patients, 3.2 of which 3D fusion could rescue. At 28.8\% escalation, sensitivity rose by 11.5 percentage points to 76.9\%, specificity stayed at 66.7\%, negative predictive value rose from 64.0\% to 72.7\%, and rescuable misses fell to 0.4. At 40.4\% escalation, AUROC matched always-on fusion with 0.2 rescuable misses. At 50.4\%, no rescuable BCR+ cases were missed. Sensitivity at these budgets (76.9\%) remained below that of always-on fusion (84.6\%).
+
+\begin{table*}[!t]
+\centering
+\caption{Routing Safety on \pca{} Across Escalation Budgets ($N=50$, 5$\times$5 CV)}
+\label{tab:safety}
+\begin{tabular}{cccccccccc}
+\toprule
+\textbf{Escalated} & & & & & & \textbf{BCR+} & \textbf{Rescuable} & \textbf{BCR$-$} & \textbf{Energy}\\
+\textbf{(\%)} & \textbf{AUROC} & \textbf{Sens.} & \textbf{Spec.} & \textbf{PPV} & \textbf{NPV} & \textbf{false exits} & \textbf{misses} & \textbf{false esc.} & \textbf{saved (\%)}\\
+\midrule
+0.0 (2D only) & 0.755 & 0.654 & 0.667 & 0.680 & 0.640 & 9.6 & 3.2 & 0.0 & 92.2\\
+19.6 & 0.766 & 0.731 & 0.667 & 0.704 & 0.696 & 5.6 & 0.8 & 3.6 & 71.9\\
+28.8 & 0.763 & 0.769 & 0.667 & 0.714 & 0.727 & 4.4 & 0.4 & 6.2 & 63.1\\
+40.4 & 0.768 & 0.769 & 0.625 & 0.690 & 0.714 & 3.2 & 0.2 & 8.6 & 51.7\\
+50.4 & 0.764 & 0.769 & 0.583 & 0.667 & 0.700 & 2.2 & 0.0 & 11.4 & 42.9\\
+68.0 & 0.755 & 0.846 & 0.583 & 0.688 & 0.778 & 1.2 & 0.0 & 15.6 & 25.1\\
+100.0 (always on) & 0.768 & 0.846 & 0.583 & 0.688 & 0.778 & 0.0 & 0.0 & 24.0 & 0.0\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.70\textwidth]{figures/fig_task13_tcga_clinical_incremental_value.pdf}\\[4pt]
+\includegraphics[width=0.70\textwidth]{figures/fig_task14_tcga_carbon_aware_routing.pdf}
+\caption{TCGA-PRAD results. Top: ROC curves and Kaplan--Meier stratification. Bottom: adaptive routing and 24-hour carbon footprint.}
+\label{fig:tcga}
+\end{figure*}
+
+\subsection{Patient-Level Energy and 24-Hour Carbon}
+Measured energy was 0.15155~J per slice for Phikon-v1 and 0.09404~J for ConvNeXt-Tiny. Tier-1 cost 0.15155~J per cube, and Tier-3 added 1.79715~J per cube. Using each patient's cube count (Fig.~\ref{fig:energy}), always-on Tier-3 required a mean of $855.7\pm312.5$~J per patient (95\% CI 765.4--933.0; median 1,038.7, IQR 593.4--1,038.7). Adaptive 40\% routing lowered the mean to $412.9\pm301.2$~J (331.0--491.9) and the median by 67.3\% to 339.9~J (IQR 99.2--655.5). At 20\%, the median was 123.2~J (IQR 80.8--272.9).
+
+In 24-hour simulations of the same 50 patients ($\tau_{\mathrm{base}}=0.730$), escalation in Germany rose to about 67\% at the midday solar trough (165~gCO$_2$eq/kWh) and fell to about 42\% at the evening peak (440). Mean emissions per 1,000 patients fell by 40.9\% in Germany (123.1 to 70.3~gCO$_2$eq; AUROC 0.756--0.766), 56.9\% in Bangladesh (217.4 to 93.6; 0.763--0.766), and 60.7\% in India (254.5 to 99.5; 0.758--0.766).
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.70\textwidth]{figures/fig_task15_encoder_robustness_phikon_v2.pdf}\\[4pt]
+\includegraphics[width=0.52\textwidth]{figures/fig_task3_inductive_vs_transductive_simclr.pdf}
+\caption{Top: Phikon-v1 versus Phikon-v2. Bottom: inductive and transductive SimCLR compared with frozen backbones.}
+\label{fig:enc}
+\end{figure*}
+
+\subsection{Clinical Incremental Value on TCGA-PRAD}
+The clinical-only model performed strongly (AUROC 0.760, C-index 0.724) and clearly outperformed WSI alone (0.630, 0.584; Table~\ref{tab:tcga}). The GMU had the highest AUROC (0.765), AUPRC, and F1 among the static models, with a mean clinical gate of 0.494, although its C-index (0.702) was lower than that of the clinical model. Its gain over WSI alone was significant ($\Delta$AUROC $+0.134$, 95\% CI $+0.088$ to $+0.180$, $p<0.001$); its gain over clinical data alone was not ($+0.005$, $-0.039$ to $+0.050$, $p=0.840$; $\Delta$AUPRC $+0.016$).
+
+\begin{table*}[!t]
+\centering
+\caption{Clinical Incremental Value on TCGA-PRAD ($N=495$, 117 BCR Events, 5$\times$5 CV)}
+\label{tab:tcga}
+\begin{tabular}{lccccccc}
+\toprule
+\textbf{Model} & \textbf{AUROC} & \textbf{95\% CI} & \textbf{AUPRC} & \textbf{C-index} & \textbf{Log-rank $p$} & \textbf{Acc.} & \textbf{F1}\\
+\midrule
+Clinical only & 0.760 & [0.711, 0.806] & 0.470 & \textbf{0.724} & $8.94\times10^{-12}$ & \textbf{0.683} & 0.514\\
+WSI only (ResNet-34) & 0.630 & [0.575, 0.685] & 0.323 & 0.584 & $3.42\times10^{-5}$ & 0.588 & 0.440\\
+Concatenation (ridge) & 0.749 & [0.700, 0.796] & 0.457 & 0.711 & $7.46\times10^{-12}$ & 0.669 & 0.512\\
+Late fusion (65/35) & 0.755 & [0.707, 0.802] & 0.481 & 0.712 & $1.70\times10^{-12}$ & 0.657 & 0.500\\
+Gated fusion (GMU) & \textbf{0.765} & [0.715, 0.814] & \textbf{0.486} & 0.702 & $\mathbf{1.73\times10^{-13}}$ & 0.661 & \textbf{0.525}\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Adaptive routing from clinical Tier-1 (about 0.005~J per patient) to GPU-based fusion (0.04718~J per patch; 9.44~J per patient when always on) gave higher AUROC point estimates than either the clinical model or always-on GMU (Fig.~\ref{fig:tcga}). Escalating 9.8\% of cases saved 90.2\% of energy and raised AUROC from 0.760 to 0.769 (C-index 0.732). At 49.1\% escalation (50.9\% saved), the raw margin reached 0.772 (C-index 0.730, sensitivity 79.5\%) and reduced rescuable misses from 16.2 to 2.4. At 59.6\% (40.4\% saved), calibrated entropy peaked at 0.773, compared with 0.760 for random routing. Grid-responsive routing saved 49.4\% of carbon in Germany, 69.4\% in Bangladesh, and 72.9\% in India, with AUROC between 0.762 and 0.771.
+
+\subsection{Foundation-Model Sensitivity}
+Phikon-v2 used 0.51439~J per slice, 3.39 times as much as Phikon-v1, yet performed significantly worse on \pca{} (Table~\ref{tab:fm}). The AUROC difference was $-0.164$ for 2D features (95\% CI $-0.319$ to $-0.018$, $p=0.029$) and $-0.151$ for concatenation ($-0.297$ to $-0.013$, $p=0.031$). VolDelta was again the best single-encoder representation within Phikon-v2 (0.639, $+0.048$ over 2D only), and adding ConvNeXt-Tiny raised AUROC to 0.689. Even so, adaptive Phikon-v1 routing at 40\% (about 105~gCO$_2$eq per 1,000 patients on the Bangladesh grid; AUROC 0.768) was better on both counts than always-on Phikon-v2 (544.1~gCO$_2$eq; 0.689), with 80.7\% lower carbon. It also outperformed asymmetric v1-to-v2 routing (Fig.~\ref{fig:enc}).
+
+\begin{table}[!t]
+\centering
+\caption{Foundation-Model Sensitivity on \pca{} (5$\times$5 CV)}
+\label{tab:fm}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{llcccc}
+\toprule
+\textbf{Encoder} & \textbf{Method} & \textbf{AUROC} & \textbf{AUPRC} & \textbf{F1} & \textbf{J/patient}\\
+\midrule
+Phikon-v1 & 2D only & 0.755 & 0.778 & 0.667 & 66.5\\
+Phikon-v1 & Concat & 0.761 & 0.778 & 0.717 & 532.4\\
+Phikon-v2 & 2D only & 0.591 & 0.667 & 0.520 & 225.9\\
+Phikon-v2 & Concat & 0.611 & 0.658 & 0.566 & 1806.9\\
+Phikon-v2 & VolDelta & 0.639 & 0.703 & 0.588 & 1806.9\\
+Phikon-v1 + ConvNeXt & Ensemble & \textbf{0.768} & \textbf{0.796} & \textbf{0.759} & 862.7\\
+Phikon-v2 + ConvNeXt & Ensemble & 0.689 & 0.699 & 0.642 & 2137.3\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Inductive SimCLR Audit and ROI Analysis}
+\textbf{Inductive SimCLR audit.} The primary router uses only frozen pretrained weights. To audit our secondary 3D ResNet-34 SimCLR baseline~\cite{simclr}, we retrained it (63.8M parameters) from scratch within each of five outer training folds (seed 42, 40 training patients), so that no test patient was seen. AUROC for 3D features fell from 0.569 (transductive) to 0.317 (inductive; 95\% CI 0.176--0.474), a paired difference of $-0.252$ ($-0.450$ to $-0.019$; Table~\ref{tab:ssl} and Fig.~\ref{fig:enc}). Pre-training the five folds used 774.0~kJ (0.215~kWh; 197.0~gCO$_2$eq on the Bangladesh grid), 37.5 times the energy of adaptive 40\% inference for all 50 patients. On the same folds, frozen Phikon-v1 2D features reached 0.668 and the Tier-3 ensemble 0.692 (fold mean $0.741\pm0.114$, permutation $p=0.012$).
+
+\begin{table}[!t]
+\centering
+\caption{SimCLR Protocol Audit (5-Fold CV, Seed 42, $N=50$)}
+\label{tab:ssl}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{llcccc}
+\toprule
+\textbf{Protocol} & \textbf{Model} & \textbf{AUROC} & \textbf{95\% CI} & \textbf{AUPRC} & \textbf{Perm. $p$}\\
+\midrule
+Inductive SSL & 3D SimCLR & 0.317 & [0.176, 0.474] & 0.420 & 0.988\\
+Inductive SSL & 2D+3D SimCLR & 0.399 & [0.240, 0.570] & 0.509 & 0.901\\
+External SSL (TCGA) & 2D SimCLR & 0.623 & [0.457, 0.784] & 0.654 & 0.064\\
+Transductive SSL & 3D SimCLR & 0.569 & [0.400, 0.726] & 0.596 & 0.200\\
+Frozen & Phikon-v1 2D & 0.668 & [0.511, 0.812] & 0.688 & 0.025\\
+Frozen & Tier-3 ensemble & \textbf{0.692} & [0.535, 0.834] & \textbf{0.691} & 0.012\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\textbf{ROI analysis.} We scored all cubes with leak-free out-of-fold ridge weights and compared them with rough axial ROI intervals in 38 patients (4,230 ROI cubes). Enrichment among the top 10\% of cubes was modest: $1.09\times$ for Tier-3 total risk (cube AUROC 0.529, Wilcoxon $p=0.204$) and $1.21\times$ for VolDelta in BCR+ patients (0.517, $p=0.785$). We found no statistically significant localization within these intervals and do not claim spatial accuracy. All cubes come from cancer-positive cores, the rough intervals mix benign and malignant glands, and patient-level models may rely on diffuse stromal and microenvironmental cues.
+
+\section{Discussion and Limitations}
+Three practical lessons emerge. First, confidence gating may preserve or even improve discrimination while saving energy. On TCGA-PRAD, escalating 49--60\% of patients gave AUROC 0.772--0.773 versus 0.765 for always-on fusion, possibly because noisy slide embeddings no longer override confident clinical predictions. Second, larger foundation encoders are not necessarily better for small 3D cohorts. Phikon-v2's weaker results may reflect specialization to 2D FFPE H\&E images and higher ridge variance with more features. Third, frozen encoders outperformed SSL trained on the small in-domain cohort, by 0.375 in AUROC for the Tier-3 ensemble over inductive 3D SimCLR, at far lower energy cost.
+
+This study has limitations. The paired 3D cohort is small and lacks clinical covariates, so confidence intervals are wide. No external multi-center 3D OTLS cohort is publicly available; TCGA-PRAD tests the routing strategy with different modalities but does not externally validate the 3D model. The carbon results are simulations based on representative 24-hour profiles calibrated to national averages; live grid data should be used in prospective deployment. Finally, cube-level attribution did not localize clearly within rough ROIs, so pixel-level gland annotations are needed to validate spatial explanations~\cite{gradcam}.
+
+\section{Conclusion}
+We presented an audited, carbon-aware adaptive fusion framework for predicting prostate cancer BCR on paired 2D and 3D biopsies and on clinical data with WSI. Inner-CV confidence gating combined with a grid-responsive threshold matched or exceeded the AUROC of always-on fusion, while reducing GPU energy by 40--90\% and simulated operational carbon by 41--73\%. Early exits still carry a safety trade-off that requires prospective evaluation. Code, split manifests, environment locks, predictions, GPU telemetry, and checksums are publicly released.
+
+\FloatBarrier
+\balance
+\begin{thebibliography}{19}
+\bibitem{sung} H. Sung \emph{et al.}, ``Global cancer statistics 2020: GLOBOCAN estimates of incidence and mortality worldwide for 36 cancers in 185 countries,'' \emph{CA Cancer J. Clin.}, vol. 71, no. 3, pp. 209--249, 2021.
+\bibitem{xie} W. Xie \emph{et al.}, ``Prostate cancer risk stratification via nondestructive 3D pathology with deep learning-assisted gland analysis,'' \emph{Cancer Res.}, vol. 82, no. 2, pp. 334--345, 2022.
+\bibitem{glaser} A. K. Glaser \emph{et al.}, ``A hybrid open-top light-sheet microscope for versatile multi-scale imaging of cleared tissues,'' \emph{Nat. Methods}, vol. 19, no. 5, pp. 613--619, 2022.
+\bibitem{song} A. H. Song \emph{et al.}, ``Analysis of 3D pathology samples using weakly supervised AI,'' \emph{Cell}, vol. 187, no. 10, pp. 2502--2520, 2024.
+\bibitem{phikon2} A. Filiot, P. Jacob, A. Mac Kain, and C. Saillard, ``Phikon-v2, a large and public feature extractor for biomarker prediction,'' arXiv:2409.09173, 2024.
+\bibitem{phikon1} A. Filiot \emph{et al.}, ``Scaling self-supervised learning for histopathology with masked image modeling,'' \emph{medRxiv}, 2023.
+\bibitem{schwartz} R. Schwartz, J. Dodge, N. A. Smith, and O. Etzioni, ``Green AI,'' \emph{Commun. ACM}, vol. 63, no. 12, pp. 54--63, 2020.
+\bibitem{patterson} D. Patterson \emph{et al.}, ``Carbon emissions and large neural network training,'' arXiv:2104.10350, 2021.
+\bibitem{henderson} P. Henderson \emph{et al.}, ``Towards the systematic reporting of the energy and carbon footprints of machine learning,'' \emph{J. Mach. Learn. Res.}, vol. 21, no. 248, pp. 1--43, 2020.
+\bibitem{branchy} S. Teerapittayanon, B. McDanel, and H.-T. Kung, ``BranchyNet: Fast inference via early exiting from deep neural networks,'' in \emph{Proc. ICPR}, 2016, pp. 2464--2469.
+\bibitem{gmu} J. Arevalo, T. Solorio, M. Montes-y-G\'omez, and F. A. Gonz\'alez, ``Gated multimodal units for information fusion,'' in \emph{Proc. ICLR Workshop}, 2017.
+\bibitem{guo} C. Guo, G. Pleiss, Y. Sun, and K. Q. Weinberger, ``On calibration of modern neural networks,'' in \emph{Proc. ICML}, 2017, pp. 1321--1330.
+\bibitem{ilse} M. Ilse, J. Tomczak, and M. Welling, ``Attention-based deep multiple instance learning,'' in \emph{Proc. ICML}, 2018, pp. 2127--2136.
+\bibitem{pathomic} R. J. Chen \emph{et al.}, ``Pathomic fusion: An integrated framework for fusing histopathology and genomic features for cancer diagnosis and prognosis,'' \emph{IEEE Trans. Med. Imag.}, vol. 41, no. 4, pp. 757--770, 2022.
+\bibitem{tcga} Cancer Genome Atlas Research Network, ``The molecular taxonomy of primary prostate cancer,'' \emph{Cell}, vol. 163, no. 4, pp. 1011--1025, 2015.
+\bibitem{convnext} Z. Liu \emph{et al.}, ``A ConvNet for the 2020s,'' in \emph{Proc. CVPR}, 2022, pp. 11976--11986.
+\bibitem{uptime} Uptime Institute Intelligence, ``Uptime Institute global data center survey 2023,'' Tech. Rep., 2023.
+\bibitem{simclr} T. Chen, S. Kornblith, M. Norouzi, and G. Hinton, ``A simple framework for contrastive learning of visual representations,'' in \emph{Proc. ICML}, 2020, pp. 1597--1607.
+\bibitem{gradcam} R. R. Selvaraju \emph{et al.}, ``Grad-CAM: Visual explanations from deep networks via gradient-based localization,'' \emph{Int. J. Comput. Vis.}, vol. 128, no. 2, pp. 336--359, 2020.
+\end{thebibliography}
+\end{document}

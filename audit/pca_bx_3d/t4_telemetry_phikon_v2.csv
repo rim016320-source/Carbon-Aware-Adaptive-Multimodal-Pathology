@@ -1,0 +1,2 @@
+model,params_M,dim,avg_watts,ms_per_slice,j_per_slice
+Phikon-v2 (DINOv2 ViT-L/14),303.4,1024,69.27,7.426,0.51439

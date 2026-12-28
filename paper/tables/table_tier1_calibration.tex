@@ -1,0 +1,13 @@
+\begin{table}
+\caption{Tier-1 (Phikon 2D) Inner-CV Probability Calibration Assessment (N=50 OOF).}
+\label{tab:tier1_calibration}
+\begin{tabular}{lrrrrr}
+\toprule
+Calibrator & OOF_AUROC & Brier_Score & Log_Loss & ECE_5bin & ECE_10bin \\
+\midrule
+Raw Sigmoid (Uncalibrated) & 0.7516 & 0.2031 & 0.6047 & 0.1072 & 0.1349 \\
+Inner-CV Platt Scaling & 0.7276 & 0.2225 & 0.6368 & 0.0615 & 0.1527 \\
+Inner-CV Isotonic Calibration & 0.7500 & 0.2056 & 0.5998 & 0.1070 & 0.1070 \\
+\bottomrule
+\end{tabular}
+\end{table}

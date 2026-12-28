@@ -1,0 +1,10 @@
+Parameter,Value,Selection_Mechanism,Outer_Test_Used
+L2 Ridge alpha,1.0,Pre-specified scikit-learn default,"No (verified flat plateau [0.01, 5.0])"
+Ridge class_weight,balanced,Pre-specified (26 BCR+ vs 24 BCR-),No
+3D Z-stack pooling,L2(Z-mean) + 0.5*L2(Z-max),Pre-specified parameter-free pooling,No
+Bag pooling,Mean across L2 cubes,Pre-specified (ablated vs max/q90/std),No
+Tier-3 Ensemble weight,0.60 Phikon / 0.40 ConvNeXt,Pre-specified prior (60/40 vs 50/50),No
+Routing gate threshold tau,"Quantile q in [0, 1]",Inner 4-fold OOF |z_2D| inside train fold,No (strictly inner-CV)
+Platt / Isotonic calibrators,Logistic(C=1.0) / Iso,Fit on inner 4-fold OOF z_2D per fold,No (strictly inner-CV)
+Carbon sensitivity lambda,0.65 (CI_ref=320 g/kWh),Pre-specified policy parameter,No
+Hospital datacenter PUE,1.58,Uptime Institute enterprise benchmark,N/A (physical constant)

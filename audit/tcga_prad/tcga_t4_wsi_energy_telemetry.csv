@@ -1,0 +1,2 @@
+model,avg_watts,ms_per_patch,j_per_patch
+resnet34,68.72,0.6866,0.047185
